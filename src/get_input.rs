@@ -82,14 +82,12 @@ pub fn prompt_turn_steam_cloud_off(
     println!("{} You have \"SteamCloud=1\" in your options.ini file, which is not recommended, since it can interfere with installing a full save file. Additionally, you are more likely to permanently lose your save to cloud sync issues. Do you want me to disable it for you?", "Warning:".yellow());
     println!("{}", INPUT_BOOL_EXPLANATION_MSG);
 
-    let input = get_user_input_y_n()?;
-    match input {
-        true => {
-            toggle_steam_cloud_enabled(documents_save_data_path, steam_cloud_enabled)?;
-            Ok(true)
-        }
-        false => Ok(false),
+    // Returns whether Steam Cloud is still enabled after the prompt.
+    let turn_off = get_user_input_y_n()?;
+    if turn_off {
+        toggle_steam_cloud_enabled(documents_save_data_path, steam_cloud_enabled)?;
     }
+    Ok(!turn_off)
 }
 
 pub fn confirm_toggle_steam_cloud(steam_cloud_enabled: bool) -> Result<bool> {
