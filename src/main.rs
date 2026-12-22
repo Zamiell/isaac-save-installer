@@ -14,11 +14,18 @@ mod install;
 mod isaac_save_installer;
 mod save_data_path;
 mod save_files;
+mod steam;
 mod utils;
+#[cfg(not(windows))]
+mod vdf;
 
 fn main() {
     match isaac_save_installer() {
-        Ok(()) => quit(false),
+        // The user chose to close the program, so there is no need to wait for them to read anything.
+        Ok(()) => {
+            println!("Goodbye!");
+            std::process::exit(0);
+        }
         Err(err) => error(&err),
     }
 }
@@ -26,10 +33,21 @@ fn main() {
 pub fn error(msg: &Error) -> ! {
     println!("{} {}", "Error:".red(), msg);
     println!();
-    println!("If you think the error is related to permissions, then you can try running this program again as an administrator:");
-    println!("https://www.digitalcitizen.life/run-as-admin/");
+    print_permissions_hint();
     println!();
     quit(true);
+}
+
+#[cfg(windows)]
+pub fn print_permissions_hint() {
+    println!("If you think the error is related to permissions, then you can try running this program again as an administrator:");
+    println!("https://www.digitalcitizen.life/run-as-admin/");
+}
+
+#[cfg(not(windows))]
+pub fn print_permissions_hint() {
+    println!("If you think the error is related to permissions, then make sure that your save files and the directories that contain them are owned by your user (and not by root). For example:");
+    println!("ls -l ~/.local/share/Steam/steamapps/compatdata/250900/pfx/drive_c/users/steamuser/Documents/\"My Games\"");
 }
 
 pub fn quit(errored: bool) -> ! {

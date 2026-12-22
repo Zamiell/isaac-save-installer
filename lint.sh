@@ -14,6 +14,7 @@ SECONDS=0
 
 cd "$DIR"
 cargo fmt --check
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
+cargo test
 
 echo "Successfully linted $REPO_NAME in $SECONDS seconds."
