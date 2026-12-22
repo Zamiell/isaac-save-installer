@@ -4,7 +4,15 @@ on: [push, pull_request]
 
 jobs:
   build_and_lint:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v5
@@ -13,20 +21,24 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy,rustfmt
+          target: ${{ matrix.target }}
 
       - name: Check build
-        run: cargo check --target x86_64-pc-windows-msvc
+        run: cargo check --target ${{ matrix.target }}
 
       - name: Check formatting
         run: cargo fmt --check
 
       - name: Check lint
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets --target ${{ matrix.target }} -- -D warnings
+
+      - name: Run tests
+        run: cargo test --target ${{ matrix.target }}
 
   discord:
     name: Discord Failure Notification
     needs: [build_and_lint]
-    if: failure()
+    if: failure() && github.repository == 'Zamiell/isaac-save-installer'
     runs-on: ubuntu-latest
     steps:
       - uses: sarisia/actions-status-discord@v1
