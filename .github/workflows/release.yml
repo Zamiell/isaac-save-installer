@@ -1,45 +1,119 @@
 name: Release
 
-# Pushing a version tag (e.g. "1.4.0") builds the executables and attaches them to a GitHub release
-# for that tag: "isaac-save-installer.exe" for Windows and "isaac-save-installer-linux" for Linux.
+# Whenever a commit lands on "main" and the version in "Cargo.toml" does not have a GitHub release
+# yet, this builds the executables, creates the tag, and publishes the release. (To make a new
+# release, just bump the version.)
+#
+# Pull requests that change this file do everything except for publishing.
 on:
   push:
-    tags: ["*"]
+    branches: [main]
+  pull_request:
+    paths: [.github/workflows/release.yml]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check if this version is already released
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Failed to parse the version from Cargo.toml: $version"
+            exit 1
+          fi
+
+          releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          is_new=true
+          if grep -Fxq "$version" <<< "$releases"; then
+            is_new=false
+          fi
+
+          echo "Version $version, not released yet: $is_new"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: [check]
+    if: needs.check.outputs.is_new == 'true'
     strategy:
       matrix:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            built: target/x86_64-pc-windows-msvc/release/isaac-save-installer.exe
+            built: isaac-save-installer.exe
             asset: isaac-save-installer.exe
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            built: target/x86_64-unknown-linux-gnu/release/isaac-save-installer
+            built: isaac-save-installer
             asset: isaac-save-installer-linux
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           target: ${{ matrix.target }}
 
+      - name: Run tests
+        run: cargo test --locked --target ${{ matrix.target }}
+
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Rename the executable
         shell: bash
-        run: cp "${{ matrix.built }}" "${{ matrix.asset }}"
+        run: |
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.built }}" "dist/${{ matrix.asset }}"
 
-      - name: Upload to the release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - name: Upload the executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: ${{ matrix.asset }}
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the executables
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            dist/isaac-save-installer.exe \
+            dist/isaac-save-installer-linux \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --generate-notes

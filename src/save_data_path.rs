@@ -47,7 +47,7 @@ pub fn get_documents_save_data_path(isaac_version: IsaacVersion) -> Result<Utf8P
 
 #[cfg(windows)]
 fn find_documents_save_data_path(version_directory_name: &str) -> Option<Utf8PathBuf> {
-    let username = whoami::username();
+    let username = get_username();
 
     // If the user has a custom "Documents" directory, Isaac ignores this and instead puts its files
     // in the standard location. Test to see if the "log.txt" file exists at the "standard"
@@ -95,10 +95,15 @@ fn find_documents_save_data_path(version_directory_name: &str) -> Option<Utf8Pat
 }
 
 #[cfg(windows)]
+fn get_username() -> String {
+    whoami::username().unwrap_or_else(|_| String::from("unknown"))
+}
+
+#[cfg(windows)]
 fn get_default_log_txt_path(version_directory_name: &str) -> String {
     format!(
         "C:\\Users\\{}\\Documents\\My Games\\{}\\{}",
-        whoami::username(),
+        get_username(),
         version_directory_name,
         LOG_TXT,
     )

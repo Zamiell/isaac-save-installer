@@ -15,7 +15,7 @@ use crate::{
 use anyhow::{bail, Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
 use colored::*;
-use sysinfo::{System, SystemExt};
+use sysinfo::System;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -139,10 +139,10 @@ const ISAAC_PROCESS_NAMES: &[&str] = &["isaac-ng.exe"];
 const ISAAC_PROCESS_NAMES: &[&str] = &["isaac-ng.exe", "isaac.x64", "isaac.i386", "isaac"];
 
 fn check_if_isaac_open() -> Result<()> {
-    let system = System::new_all();
+    let system = System::new_all().context("Failed to get the list of running processes.")?;
     let num_isaac_processes: usize = ISAAC_PROCESS_NAMES
         .iter()
-        .map(|name| system.processes_by_exact_name(name).count())
+        .map(|name| system.processes_by_exact_name(name.as_ref()).count())
         .sum();
 
     match num_isaac_processes {
