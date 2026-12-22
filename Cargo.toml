@@ -16,7 +16,7 @@ strum = "0.25.0"
 strum_macros = "0.25.2"
 sysinfo = "0.29.8"
 text_io = "0.1.12"
-whoami = "1.4.1"
 
 [target.'cfg(windows)'.dependencies]
+whoami = "1.4.1"
 winreg = "0.51.0"

@@ -158,7 +158,10 @@ pub fn prompt_for_log_txt_path() -> Result<String> {
     println!(
         "Please paste the full path to your \"log.txt\" file (or the directory that contains it)."
     );
+    #[cfg(windows)]
     println!("(e.g. C:\\Users\\Alice\\Documents\\My Games\\Binding of Isaac Repentance+\\log.txt)");
+    #[cfg(not(windows))]
+    println!("(e.g. ~/.local/share/Steam/steamapps/compatdata/250900/pfx/drive_c/users/steamuser/Documents/My Games/Binding of Isaac Repentance+/log.txt)");
     println!("[Paste the path and press enter, or press enter without typing anything to quit.]");
 
     // We cannot use "try_read!" here, since it stops at the first whitespace character and paths

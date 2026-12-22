@@ -212,9 +212,39 @@ mod platform {
         let account_id = id.checked_sub(STEAM_ID_64_OFFSET)?;
         u32::try_from(account_id).ok()
     }
+
+    /// Returns every Steam library folder (the main installation plus any extra drives), as listed
+    /// in "steamapps/libraryfolders.vdf".
+    pub fn get_steam_library_paths() -> Vec<Utf8PathBuf> {
+        let Ok(steam_path) = get_steam_installation_path() else {
+            return Vec::new();
+        };
+
+        let mut library_paths = vec![steam_path.clone()];
+        if let Some(library_folders) = read_vdf(&steam_path.join("steamapps/libraryfolders.vdf")) {
+            let folders = library_folders
+                .get("libraryfolders")
+                .map(Vdf::entries)
+                .unwrap_or_default();
+            for (_, folder) in folders {
+                if let Some(path) = folder.get("path").and_then(Vdf::as_str) {
+                    let path = Utf8PathBuf::from(path);
+                    let resolved = path.canonicalize_utf8().unwrap_or(path);
+                    if !library_paths.contains(&resolved) {
+                        library_paths.push(resolved);
+                    }
+                }
+            }
+        }
+
+        library_paths
+    }
 }
 
 pub use platform::{get_steam_active_user_id, get_steam_installation_path};
+
+#[cfg(not(windows))]
+pub use platform::get_steam_library_paths;
 
 /// The Steam app ID of The Binding of Isaac: Rebirth (which all of the DLCs share).
 pub const ISAAC_STEAM_ID: u32 = 250900;
