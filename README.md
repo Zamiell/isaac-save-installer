@@ -23,8 +23,8 @@ Run the `.exe` file and follow the prompts.
 Run the program from a terminal as your normal user (not with `sudo`):
 
 ```sh
-chmod +x isaac-save-installer
-./isaac-save-installer
+chmod +x isaac-save-installer-linux
+./isaac-save-installer-linux
 ```
 
 The installer finds your Steam installation and save files automatically. It supports:
