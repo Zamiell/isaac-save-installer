@@ -24,6 +24,7 @@ pub fn isaac_save_installer() -> Result<()> {
     colored::control::set_virtual_terminal(true)
         .expect("Failed to set the virtual terminal setting.");
     print_banner();
+    check_if_root()?;
     check_if_isaac_open()?;
     check_pirate()?;
 
@@ -81,14 +82,45 @@ fn print_banner() {
     println!();
 }
 
+/// The names of the game's process. On Linux, the game either runs through Proton (where the
+/// Windows executable name is kept) or as the native port of Rebirth / Afterbirth / Afterbirth+.
+#[cfg(windows)]
+const ISAAC_PROCESS_NAMES: &[&str] = &["isaac-ng.exe"];
+#[cfg(not(windows))]
+const ISAAC_PROCESS_NAMES: &[&str] = &["isaac-ng.exe", "isaac.x64", "isaac.i386", "isaac"];
+
 fn check_if_isaac_open() -> Result<()> {
     let system = System::new_all();
-    let isaac_processes = system.processes_by_exact_name("isaac-ng.exe");
+    let num_isaac_processes: usize = ISAAC_PROCESS_NAMES
+        .iter()
+        .map(|name| system.processes_by_exact_name(name).count())
+        .sum();
 
-    match isaac_processes.count() {
+    match num_isaac_processes {
         0 => Ok(()),
         _ => bail!("You are currently running The Binding of Isaac: Rebirth.\nClose the game before you run this installer."),
     }
+}
+
+/// On Linux, running as root (e.g. with "sudo") would make us look for Steam in "/root" and leave
+/// behind save files that the game cannot write to, so refuse to do so.
+#[cfg(not(windows))]
+fn check_if_root() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+
+    let is_root = std::fs::metadata("/proc/self")
+        .map(|metadata| metadata.uid() == 0)
+        .unwrap_or(false);
+    if is_root {
+        bail!("Do not run this installer as root (e.g. with \"sudo\"). Run it as the same user that you play the game with.");
+    }
+
+    Ok(())
+}
+
+#[cfg(windows)]
+fn check_if_root() -> Result<()> {
+    Ok(())
 }
 
 fn get_existing_save_files(
