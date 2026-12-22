@@ -14,6 +14,7 @@ mod install;
 mod isaac_save_installer;
 mod save_data_path;
 mod save_files;
+mod steam;
 mod utils;
 
 fn main() {

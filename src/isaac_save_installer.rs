@@ -14,14 +14,15 @@ use crate::{
 };
 use anyhow::{bail, Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
-use colored::control::set_virtual_terminal;
 use colored::*;
 use sysinfo::{System, SystemExt};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn isaac_save_installer() -> Result<()> {
-    set_virtual_terminal(true).expect("Failed to set the virtual terminal setting.");
+    #[cfg(windows)]
+    colored::control::set_virtual_terminal(true)
+        .expect("Failed to set the virtual terminal setting.");
     print_banner();
     check_if_isaac_open()?;
     check_pirate()?;
