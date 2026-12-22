@@ -1,0 +1,19 @@
+# These pull requests are automatically merged (see "dependabot-auto-merge.yml"). They do not cause a
+# new release, since that only happens when the version in "Cargo.toml" is bumped.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
