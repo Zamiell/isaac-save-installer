@@ -15,7 +15,6 @@ rust-ini = "0.19.0"
 strum = "0.25.0"
 strum_macros = "0.25.2"
 sysinfo = "0.29.8"
-text_io = "0.1.12"
 
 [target.'cfg(windows)'.dependencies]
 whoami = "1.4.1"

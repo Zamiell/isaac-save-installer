@@ -4,8 +4,8 @@ use crate::{
     delete::delete,
     enums::{Activity, IsaacVersion},
     get_input::{
-        check_pirate, prompt_for_activity, prompt_for_isaac_version, prompt_for_save_file_slot,
-        prompt_turn_steam_cloud_off,
+        check_pirate, prompt_do_something_else, prompt_for_activity, prompt_for_isaac_version,
+        prompt_for_save_file_slot, prompt_turn_steam_cloud_off, Nav,
     },
     install::install,
     save_data_path::{
@@ -28,48 +28,97 @@ pub fn isaac_save_installer() -> Result<()> {
     check_if_isaac_open()?;
     check_pirate()?;
 
-    let isaac_version = prompt_for_isaac_version()?;
-    let steam_save_data_path = get_steam_save_data_path()?;
-    let documents_save_data_path = get_documents_save_data_path(isaac_version)?;
-    let steam_cloud_enabled_initial = get_steam_cloud_enabled(&documents_save_data_path)?;
-    let steam_cloud_enabled =
-        prompt_turn_steam_cloud_off(&documents_save_data_path, steam_cloud_enabled_initial)?;
+    // Each "continue 'game" goes back to the game selection menu, and each "continue 'activity"
+    // goes back to the main menu for the selected game. Returning means that the user chose to
+    // close the program.
+    'game: loop {
+        print_section("Game selection");
+        let isaac_version = match prompt_for_isaac_version()? {
+            Nav::Select(isaac_version) => isaac_version,
+            Nav::Back => continue 'game,
+            Nav::Quit => return Ok(()),
+        };
 
-    // TODO: Verify "log.txt" location.
+        let steam_save_data_path = get_steam_save_data_path()?;
+        let documents_save_data_path = get_documents_save_data_path(isaac_version)?;
+        let steam_cloud_enabled_initial = get_steam_cloud_enabled(&documents_save_data_path)?;
+        let mut steam_cloud_enabled =
+            prompt_turn_steam_cloud_off(&documents_save_data_path, steam_cloud_enabled_initial)?;
 
-    let save_data_path: &Utf8Path = match steam_cloud_enabled {
-        true => &steam_save_data_path,
-        false => &documents_save_data_path,
-    };
+        // TODO: Verify "log.txt" location.
 
-    let existing_save_files =
-        get_existing_save_files(isaac_version, save_data_path, steam_cloud_enabled);
-    print_save_files(&existing_save_files)?;
+        'activity: loop {
+            print_section(isaac_version.full_name());
 
-    let activity = prompt_for_activity()?;
-    if activity == Activity::ChangeSteamCloud {
-        return change_steam_cloud(&documents_save_data_path, steam_cloud_enabled);
-    } else if activity == Activity::ManuallyInstall {
-        println!("First, download the fully unlocked save file from here:");
-        println!("https://github.com/Zamiell/isaac-save-installer/tree/main/saves");
-        println!("Second, rename the downloaded file to have the same name as your existing save file, and then overwrite your existing save file with the downloaded one.");
-        return Ok(());
+            let save_data_path: &Utf8Path = match steam_cloud_enabled {
+                true => &steam_save_data_path,
+                false => &documents_save_data_path,
+            };
+
+            // Check the save files again every time, since the previous action may have changed
+            // them.
+            let existing_save_files =
+                get_existing_save_files(isaac_version, save_data_path, steam_cloud_enabled);
+            print_save_files(&existing_save_files)?;
+
+            let activity = match prompt_for_activity()? {
+                Nav::Select(activity) => activity,
+                Nav::Back => continue 'game,
+                Nav::Quit => return Ok(()),
+            };
+
+            let result = match activity {
+                Activity::ChangeSteamCloud => {
+                    let result = change_steam_cloud(&documents_save_data_path, steam_cloud_enabled);
+                    // The setting may have been toggled, which changes where the save files are.
+                    steam_cloud_enabled = get_steam_cloud_enabled(&documents_save_data_path)?;
+                    result
+                }
+                Activity::ManuallyInstall => {
+                    println!("First, download the fully unlocked save file from here:");
+                    println!("https://github.com/Zamiell/isaac-save-installer/tree/main/saves");
+                    println!("Second, rename the downloaded file to have the same name as your existing save file, and then overwrite your existing save file with the downloaded one.");
+                    Ok(())
+                }
+                Activity::Install | Activity::Backup | Activity::Delete => {
+                    let save_file_slot = match prompt_for_save_file_slot(activity)? {
+                        Nav::Select(save_file_slot) => save_file_slot,
+                        Nav::Back => continue 'activity,
+                        Nav::Quit => return Ok(()),
+                    };
+                    let save_file_index = save_file_slot - 1;
+                    let save_file = existing_save_files.get(save_file_index).context(format!(
+                        "Failed to get the save file at index: {}",
+                        save_file_index
+                    ))?;
+
+                    match activity {
+                        Activity::Install => install(save_file, isaac_version),
+                        Activity::Backup => backup(save_file, save_file_slot),
+                        Activity::Delete => delete(save_file, save_file_slot),
+                        Activity::ChangeSteamCloud | Activity::ManuallyInstall => unreachable!(),
+                    }
+                }
+            };
+
+            // A failed action is not fatal: show the error and let the user try something else.
+            if let Err(err) = result {
+                println!("{} {}", "Error:".red(), err);
+                println!();
+                crate::print_permissions_hint();
+            }
+            println!();
+
+            if !prompt_do_something_else()? {
+                return Ok(());
+            }
+        }
     }
+}
 
-    let save_file_slot = prompt_for_save_file_slot(activity)?;
-    let save_file_index = save_file_slot - 1;
-    let save_file = existing_save_files.get(save_file_index).context(format!(
-        "Failed to get the save file at index: {}",
-        save_file_index
-    ))?;
-
-    match activity {
-        Activity::Install => install(save_file, isaac_version),
-        Activity::Backup => backup(save_file, save_file_slot),
-        Activity::Delete => delete(save_file, save_file_slot),
-        Activity::ChangeSteamCloud => unreachable!(),
-        Activity::ManuallyInstall => unreachable!(),
-    }
+fn print_section(title: &str) {
+    println!("{}", format!("──── {} ────", title).bold());
+    println!();
 }
 
 fn print_banner() {
