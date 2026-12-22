@@ -2,7 +2,7 @@ use crate::{
     constants::{OPTIONS_INI, OPTIONS_SECTION_NAME, STEAM_CLOUD_NAME},
     enums::IsaacVersion,
     get_input::prompt_for_log_txt_path,
-    steam::{get_steam_active_user_id, get_steam_installation_path},
+    steam::{get_steam_active_user_id, get_steam_installation_path, ISAAC_STEAM_ID},
 };
 use anyhow::{bail, Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -12,8 +12,6 @@ use std::fs::read_to_string;
 const LOG_TXT: &str = "log.txt";
 
 pub fn get_steam_save_data_path() -> Result<Utf8PathBuf> {
-    const ISAAC_STEAM_ID: u32 = 250900;
-
     let steam_installation_path = get_steam_installation_path()?;
     let steam_user_id = get_steam_active_user_id()?;
 

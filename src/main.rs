@@ -16,6 +16,8 @@ mod save_data_path;
 mod save_files;
 mod steam;
 mod utils;
+#[cfg(not(windows))]
+mod vdf;
 
 fn main() {
     match isaac_save_installer() {
