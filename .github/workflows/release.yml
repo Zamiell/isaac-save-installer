@@ -1,0 +1,45 @@
+name: Release
+
+# Pushing a version tag (e.g. "1.4.0") builds the executables and attaches them to a GitHub release
+# for that tag: "isaac-save-installer.exe" for Windows and "isaac-save-installer-linux" for Linux.
+on:
+  push:
+    tags: ["*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            built: target/x86_64-pc-windows-msvc/release/isaac-save-installer.exe
+            asset: isaac-save-installer.exe
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            built: target/x86_64-unknown-linux-gnu/release/isaac-save-installer
+            asset: isaac-save-installer-linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v5
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Rename the executable
+        shell: bash
+        run: cp "${{ matrix.built }}" "${{ matrix.asset }}"
+
+      - name: Upload to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}
