@@ -1,6 +1,7 @@
 use crate::{
     constants::{OPTIONS_INI, OPTIONS_SECTION_NAME, STEAM_CLOUD_NAME},
     enums::IsaacVersion,
+    game_directory::get_save_data_path_candidates,
     get_input::prompt_for_log_txt_path,
     steam::{get_steam_active_user_id, get_steam_installation_path, ISAAC_STEAM_ID},
 };
@@ -47,6 +48,14 @@ pub fn get_documents_save_data_path(isaac_version: IsaacVersion) -> Result<Utf8P
 
 #[cfg(windows)]
 fn find_documents_save_data_path(version_directory_name: &str) -> Option<Utf8PathBuf> {
+    // The game itself knows best, so check what it says first.
+    let path_from_game = get_save_data_path_candidates(version_directory_name)
+        .into_iter()
+        .find(|path| path.join(LOG_TXT).exists());
+    if path_from_game.is_some() {
+        return path_from_game;
+    }
+
     let username = get_username();
 
     // If the user has a custom "Documents" directory, Isaac ignores this and instead puts its files
@@ -118,6 +127,7 @@ fn get_default_log_txt_path(version_directory_name: &str) -> String {
 /// - In the data directory of the native Linux port (Rebirth, Afterbirth, and Afterbirth+), e.g.
 ///   "~/.local/share/binding of isaac afterbirth+".
 /// - Inside of a plain Wine prefix.
+/// - Wherever the installed game says that it is.
 ///
 /// If more than one of these contains a "log.txt" file (e.g. the user has played both the native
 /// and the Proton version), we pick the one that the game wrote to most recently.
@@ -135,7 +145,7 @@ fn find_documents_save_data_path(version_directory_name: &str) -> Option<Utf8Pat
 
 #[cfg(not(windows))]
 fn get_linux_documents_save_data_path_candidates(version_directory_name: &str) -> Vec<Utf8PathBuf> {
-    let mut candidates: Vec<Utf8PathBuf> = Vec::new();
+    let mut candidates = get_save_data_path_candidates(version_directory_name);
 
     // Proton prefixes in every Steam library folder.
     for library_path in crate::steam::get_steam_library_paths() {

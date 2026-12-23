@@ -1,6 +1,6 @@
-//! A minimal parser for Valve's text-based KeyValues format (".vdf" files), which Steam uses on
-//! Linux for the data that it stores in the registry on Windows (e.g. "registry.vdf",
-//! "loginusers.vdf", "libraryfolders.vdf").
+//! A minimal parser for Valve's text-based KeyValues format (".vdf" files), which Steam uses for
+//! files like "libraryfolders.vdf" and "loginusers.vdf". (On Linux, it is also used for
+//! "registry.vdf", which has the data that is stored in the registry on Windows.)
 //!
 //! Only the subset of the format that Steam actually writes is supported: quoted (or bare) keys,
 //! quoted (or bare) string values, nested objects in braces, and "//" comments. Conditionals like
@@ -26,6 +26,7 @@ impl Vdf {
     }
 
     /// Follows a path of keys from this node.
+    #[cfg(any(test, not(windows)))]
     pub fn get_path(&self, keys: &[&str]) -> Option<&Vdf> {
         keys.iter().try_fold(self, |node, key| node.get(key))
     }

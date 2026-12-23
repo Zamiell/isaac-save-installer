@@ -36,6 +36,8 @@ The installer finds your Steam installation and save files automatically. It sup
 - **Native Steam** (`~/.steam/steam`, `~/.local/share/Steam`) and **Flatpak Steam** (`~/.var/app/com.valvesoftware.Steam`).
 - **Steam Cloud** saves in `<Steam>/userdata/<account id>/250900/remote/`.
 
+It also checks the `savedatapath.txt` file in the game's installation directory, which is where the game writes down the location of its save data.
+
 If it can't find your save directory (for example, you run the game in a custom Wine prefix), it asks for the path to your `log.txt` file. Make sure you have started and closed the game at least once so that the file exists.
 
 <br />

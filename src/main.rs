@@ -9,6 +9,7 @@ mod change_steam_cloud;
 mod constants;
 mod delete;
 mod enums;
+mod game_directory;
 mod get_input;
 mod install;
 mod isaac_save_installer;
@@ -16,7 +17,6 @@ mod save_data_path;
 mod save_files;
 mod steam;
 mod utils;
-#[cfg(not(windows))]
 mod vdf;
 
 fn main() {

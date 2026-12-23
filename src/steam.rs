@@ -1,6 +1,10 @@
 //! Platform-specific code for locating the Steam installation and the currently logged-in Steam
 //! user.
 
+use crate::vdf::{self, Vdf};
+use camino::{Utf8Path, Utf8PathBuf};
+use std::fs::read_to_string;
+
 #[cfg(windows)]
 mod platform {
     use anyhow::{bail, Context, Result};
@@ -52,11 +56,11 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use crate::vdf::{self, Vdf};
+    use super::read_vdf;
+    use crate::vdf::Vdf;
     use anyhow::{bail, Context, Result};
     use camino::{Utf8Path, Utf8PathBuf};
     use colored::Colorize;
-    use std::fs::read_to_string;
 
     /// The difference between a 64-bit Steam ID and the 32-bit account ID that Steam uses for the
     /// directory names inside of "userdata".
@@ -97,12 +101,6 @@ mod platform {
             home.join(".steam/registry.vdf"),
             home.join(FLATPAK_STEAM_DIR).join(".steam/registry.vdf"),
         ]
-    }
-
-    fn read_vdf(path: &Utf8Path) -> Option<Vdf> {
-        read_to_string(path)
-            .ok()
-            .map(|contents| vdf::parse(&contents))
     }
 
     pub fn get_steam_installation_path() -> Result<Utf8PathBuf> {
@@ -212,42 +210,56 @@ mod platform {
         let account_id = id.checked_sub(STEAM_ID_64_OFFSET)?;
         u32::try_from(account_id).ok()
     }
-
-    /// Returns every Steam library folder (the main installation plus any extra drives), as listed
-    /// in "steamapps/libraryfolders.vdf".
-    pub fn get_steam_library_paths() -> Vec<Utf8PathBuf> {
-        let Ok(steam_path) = get_steam_installation_path() else {
-            return Vec::new();
-        };
-
-        let mut library_paths = vec![steam_path.clone()];
-        if let Some(library_folders) = read_vdf(&steam_path.join("steamapps/libraryfolders.vdf")) {
-            let folders = library_folders
-                .get("libraryfolders")
-                .map(Vdf::entries)
-                .unwrap_or_default();
-            for (_, folder) in folders {
-                if let Some(path) = folder.get("path").and_then(Vdf::as_str) {
-                    let path = Utf8PathBuf::from(path);
-                    let resolved = path.canonicalize_utf8().unwrap_or(path);
-                    if !library_paths.contains(&resolved) {
-                        library_paths.push(resolved);
-                    }
-                }
-            }
-        }
-
-        library_paths
-    }
 }
 
 pub use platform::{get_steam_active_user_id, get_steam_installation_path};
 
-#[cfg(not(windows))]
-pub use platform::get_steam_library_paths;
-
 /// The Steam app ID of The Binding of Isaac: Rebirth (which all of the DLCs share).
 pub const ISAAC_STEAM_ID: u32 = 250900;
+
+fn read_vdf(path: &Utf8Path) -> Option<Vdf> {
+    read_to_string(path)
+        .ok()
+        .map(|contents| vdf::parse(&contents))
+}
+
+/// Returns every Steam library folder (the main installation plus any extra drives), as listed in
+/// "steamapps/libraryfolders.vdf".
+pub fn get_steam_library_paths() -> Vec<Utf8PathBuf> {
+    let Ok(steam_path) = get_steam_installation_path() else {
+        return Vec::new();
+    };
+
+    let mut library_paths = vec![steam_path.clone()];
+    let library_folders = read_vdf(&steam_path.join("steamapps").join("libraryfolders.vdf"));
+    let folders = library_folders
+        .as_ref()
+        .and_then(|library_folders| library_folders.get("libraryfolders"))
+        .map(Vdf::entries)
+        .unwrap_or_default();
+    for (_, folder) in folders {
+        if let Some(path) = folder.get("path").and_then(Vdf::as_str) {
+            let path = resolve_symlinks(Utf8PathBuf::from(path));
+            if !library_paths.contains(&path) {
+                library_paths.push(path);
+            }
+        }
+    }
+
+    library_paths
+}
+
+#[cfg(not(windows))]
+fn resolve_symlinks(path: Utf8PathBuf) -> Utf8PathBuf {
+    path.canonicalize_utf8().unwrap_or(path)
+}
+
+/// On Windows, resolving a path would convert it to the "\\?\" format, which is confusing to show to
+/// the user.
+#[cfg(windows)]
+fn resolve_symlinks(path: Utf8PathBuf) -> Utf8PathBuf {
+    path
+}
 
 #[cfg(all(test, not(windows)))]
 mod tests {
