@@ -20,44 +20,33 @@ mod utils;
 mod vdf;
 
 fn main() {
-    match isaac_save_installer() {
-        // The user chose to close the program, so there is no need to wait for them to read anything.
-        Ok(()) => {
-            println!("Goodbye!");
-            std::process::exit(0);
-        }
-        Err(err) => error(&err),
+    if let Err(err) = isaac_save_installer() {
+        print_error(&err);
+        println!();
+        println!("You can now close this window.");
+        prompt_for_user_to_hit_enter().ok();
+        std::process::exit(1);
     }
+
+    // The user chose to close the program, so there is no need to wait for them to read anything.
+    println!("Goodbye!");
 }
 
-pub fn error(msg: &Error) -> ! {
+pub fn print_error(err: &Error) {
     // The alternate format includes the underlying causes (e.g. "Permission denied").
-    println!("{} {:#}", "Error:".red(), msg);
+    println!("{} {:#}", "Error:".red(), err);
     println!();
     print_permissions_hint();
-    println!();
-    quit(true);
 }
 
 #[cfg(windows)]
-pub fn print_permissions_hint() {
+fn print_permissions_hint() {
     println!("If you think the error is related to permissions, then you can try running this program again as an administrator:");
     println!("https://www.digitalcitizen.life/run-as-admin/");
 }
 
 #[cfg(not(windows))]
-pub fn print_permissions_hint() {
+fn print_permissions_hint() {
     println!("If you think the error is related to permissions, then make sure that your save files and the directories that contain them are owned by your user (and not by root). For example:");
     println!("ls -l ~/.local/share/Steam/steamapps/compatdata/250900/pfx/drive_c/users/steamuser/Documents/\"My Games\"");
-}
-
-pub fn quit(errored: bool) -> ! {
-    println!("You can now close this window.");
-    prompt_for_user_to_hit_enter().ok();
-
-    let exit_code = match errored {
-        true => 1,
-        false => 0,
-    };
-    std::process::exit(exit_code);
 }

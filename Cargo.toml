@@ -12,7 +12,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 colored = "3.1.1"
 dirs-next = "2.0.0"
 rust-ini = "0.21.3"
-strum_macros = "0.28.0"
+strum = { version = "0.28.0", features = ["derive"] }
 sysinfo = "0.40.5"
 
 [target.'cfg(windows)'.dependencies]

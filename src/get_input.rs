@@ -1,12 +1,13 @@
 use crate::{
     constants::STEAM_CLOUD_NAME,
     enums::{Activity, IsaacVersion},
-    save_data_path::toggle_steam_cloud_enabled,
+    save_data_path::set_steam_cloud_enabled,
+    save_files::SaveFile,
 };
 use anyhow::{bail, Context, Result};
 use camino::Utf8Path;
 use colored::*;
-use std::ops::RangeInclusive;
+use strum::VariantArray;
 
 const SELECTION_ERROR_MSG: &str = "That is not a valid selection.";
 const INPUT_NUMBER_EXPLANATION_MSG: &str = "[Type the number and press enter.]";
@@ -51,16 +52,19 @@ fn get_user_input_y_n() -> Result<bool> {
     }
 }
 
-/// Shows a numbered menu (printed by `print_options`) together with the navigation options, and
-/// asks until the user picks something valid. `select` converts the typed number into an option.
-/// If `back_label` is provided, "0" goes back to the previous menu.
-fn prompt_menu<T>(
-    print_options: impl Fn(),
+/// Shows a numbered menu together with the navigation options, and asks until the user picks
+/// something valid. If `back_label` is provided, "0" goes back to the previous menu.
+fn prompt_menu<'a, T>(
+    question: &str,
+    options: &'a [T],
+    get_label: impl Fn(&T) -> String,
     back_label: Option<&str>,
-    select: impl Fn(usize) -> Option<T>,
-) -> Result<Nav<T>> {
+) -> Result<Nav<&'a T>> {
     loop {
-        print_options();
+        println!("{question}");
+        for (i, option) in options.iter().enumerate() {
+            println!("{}) {}", i + 1, get_label(option));
+        }
         if let Some(back_label) = back_label {
             println!("{}", format!("0) Go back ({})", back_label).cyan());
         }
@@ -79,8 +83,8 @@ fn prompt_menu<T>(
             _ => {}
         }
 
-        if let Some(selection) = input.parse::<usize>().ok().and_then(&select) {
-            return Ok(Nav::Select(selection));
+        if let Some(option) = get_selected_option(options, &input) {
+            return Ok(Nav::Select(option));
         }
 
         println!("{} {}", "Error:".red(), SELECTION_ERROR_MSG);
@@ -88,7 +92,13 @@ fn prompt_menu<T>(
     }
 }
 
-pub fn confirm_quit() -> Result<bool> {
+/// The options are numbered starting from 1.
+fn get_selected_option<'a, T>(options: &'a [T], input: &str) -> Option<&'a T> {
+    let number = input.parse::<usize>().ok()?;
+    options.get(number.checked_sub(1)?)
+}
+
+fn confirm_quit() -> Result<bool> {
     println!("Are you sure you want to quit?");
     println!("{}", INPUT_BOOL_EXPLANATION_MSG);
 
@@ -115,20 +125,12 @@ pub fn check_pirate() -> Result<()> {
     }
 }
 
-pub fn prompt_for_isaac_version() -> Result<Nav<IsaacVersion>> {
+pub fn prompt_for_isaac_version() -> Result<Nav<&'static IsaacVersion>> {
     prompt_menu(
-        || {
-            println!("Which game do you want to manage the save files for?");
-            println!("1) The Binding of Isaac: Rebirth");
-            println!("2) The Binding of Isaac: Afterbirth");
-            println!("3) The Binding of Isaac: Afterbirth+ (Vanilla through Booster Pack 4)");
-            println!("4) The Binding of Isaac: Afterbirth+ (Booster Pack 5)");
-            println!("5) The Binding of Isaac: Repentance");
-            println!("6) The Binding of Isaac: Repentance+");
-        },
+        "Which game do you want to manage the save files for?",
+        IsaacVersion::VARIANTS,
+        |isaac_version| isaac_version.info().full_name.to_string(),
         None,
-        // e.g. 1 corresponds to element 0
-        |input| IsaacVersion::from_repr(input.checked_sub(1)?),
     )
 }
 
@@ -146,7 +148,7 @@ pub fn prompt_turn_steam_cloud_off(
     // Returns whether Steam Cloud is still enabled after the prompt.
     let turn_off = get_user_input_y_n()?;
     if turn_off {
-        toggle_steam_cloud_enabled(documents_save_data_path, steam_cloud_enabled)?;
+        set_steam_cloud_enabled(documents_save_data_path, false)?;
     }
     Ok(!turn_off)
 }
@@ -176,17 +178,13 @@ pub fn confirm_toggle_steam_cloud(steam_cloud_enabled: bool) -> Result<bool> {
     get_user_input_y_n()
 }
 
-pub fn confirm_destroy_save_file(
-    save_file_path: &Utf8Path,
-    save_file_slot: usize,
-    verb: &str,
-) -> Result<bool> {
+pub fn confirm_destroy_save_file(save_file: &SaveFile, verb: &str) -> Result<bool> {
     println!(
         "{} This will permanently {} your existing save file in slot {}:\n{}\nAre you sure?",
         "Warning:".yellow(),
         verb,
-        save_file_slot,
-        save_file_path.to_string().green(),
+        save_file.slot,
+        save_file.path.as_str().green(),
     );
     println!("{}", INPUT_BOOL_EXPLANATION_MSG);
 
@@ -200,39 +198,28 @@ pub fn confirm_backup_first() -> Result<bool> {
     get_user_input_y_n()
 }
 
-pub fn prompt_for_activity() -> Result<Nav<Activity>> {
+pub fn prompt_for_activity() -> Result<Nav<&'static Activity>> {
     prompt_menu(
-        || {
-            println!("What do you want to do?");
-            println!("1) Install a new fully-unlocked file.");
-            println!("2) Backup an existing save file.");
-            println!("3) Delete an existing save file.");
-            println!("4) Change your \"SteamCloud\" setting in the \"options.ini\" file.");
-            println!("5) Manually install a save file without using this installer.");
-        },
+        "What do you want to do?",
+        Activity::VARIANTS,
+        |activity| activity.description().to_string(),
         Some("choose a different game"),
-        // e.g. 1 corresponds to element 0
-        |input| Activity::from_repr(input.checked_sub(1)?),
     )
 }
 
-pub fn prompt_for_save_file_slot(activity: Activity) -> Result<Nav<usize>> {
+pub fn prompt_for_save_file(activity: Activity, save_files: &[SaveFile]) -> Result<Nav<&SaveFile>> {
     let verb = match activity {
         Activity::Backup => "backup",
         Activity::Install => "install the fully-unlocked save file to",
         Activity::Delete => "delete",
-        _ => "touch",
+        Activity::ChangeSteamCloud | Activity::ManuallyInstall => unreachable!(),
     };
 
     prompt_menu(
-        || {
-            println!("Which save file do you want to {}?", verb);
-            println!("1) Save slot 1");
-            println!("2) Save slot 2");
-            println!("3) Save slot 3");
-        },
+        &format!("Which save file do you want to {verb}?"),
+        save_files,
+        |save_file| format!("Save slot {}", save_file.slot),
         Some("choose a different action"),
-        |input| RangeInclusive::new(1, 3).contains(&input).then_some(input),
     )
 }
 
@@ -246,18 +233,25 @@ pub fn prompt_for_log_txt_path() -> Result<String> {
     println!("(e.g. ~/.local/share/Steam/steamapps/compatdata/250900/pfx/drive_c/users/steamuser/Documents/My Games/Binding of Isaac Repentance+/log.txt)");
     println!("[Paste the path and press enter, or press enter without typing anything to quit.]");
 
-    // We cannot use "try_read!" here, since it stops at the first whitespace character and paths
-    // can contain spaces (e.g. "My Games").
-    let mut input = String::new();
-    std::io::stdin()
-        .read_line(&mut input)
-        .context("Failed to read the path.")?;
-    println!();
-
-    Ok(input.trim().to_string())
+    get_user_input_string()
 }
 
 pub fn prompt_for_user_to_hit_enter() -> Result<()> {
     get_user_input_string()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_options_are_numbered_from_one() {
+        let options = ["a", "b"];
+        assert_eq!(get_selected_option(&options, "1"), Some(&"a"));
+        assert_eq!(get_selected_option(&options, "2"), Some(&"b"));
+        for input in ["0", "3", "-1", "", "a"] {
+            assert_eq!(get_selected_option(&options, input), None);
+        }
+    }
 }

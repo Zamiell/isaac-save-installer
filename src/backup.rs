@@ -1,5 +1,4 @@
 use anyhow::{bail, Context, Result};
-use camino::Utf8PathBuf;
 use chrono::{DateTime, Local};
 use colored::*;
 use std::fs::copy;
@@ -7,47 +6,40 @@ use std::fs::copy;
 use crate::{
     enums::IsaacVersion,
     get_input::{confirm_backup_first, confirm_destroy_save_file},
+    save_files::SaveFile,
     utils::get_dir_of_running_exe,
 };
 
-pub fn backup(
-    (existing_save_file_path, exists): &(Utf8PathBuf, bool),
-    save_file_slot: usize,
-    isaac_version: IsaacVersion,
-) -> Result<()> {
-    if !exists {
+pub fn backup(save_file: &SaveFile, isaac_version: IsaacVersion) -> Result<()> {
+    if !save_file.exists {
         bail!(
             "You cannot backup a save file for slot {} since the corresponding file does not exist.",
-            save_file_slot,
+            save_file.slot,
         );
     }
 
-    let dir_path = get_dir_of_running_exe()?;
-    let file_name = existing_save_file_path.file_name().context(format!(
-        "Failed to get the file name from the path of:\n{}",
-        existing_save_file_path.to_string().green(),
-    ))?;
-    let destination_path =
-        dir_path.join(get_backup_file_name(file_name, isaac_version, Local::now()));
+    let source = save_file.path.as_str().green();
+    let file_name = save_file
+        .path
+        .file_name()
+        .with_context(|| format!("Failed to get the file name from the path of:\n{source}"))?;
+    let destination_path = get_dir_of_running_exe()?.join(get_backup_file_name(
+        file_name,
+        isaac_version,
+        Local::now(),
+    ));
+    let destination = destination_path.as_str().green();
 
     if destination_path.exists() {
         bail!(
-            "You cannot backup that save file because the following file already exists in the directory next to this program:\n{}",
-            destination_path.to_string().green(),
+            "You cannot backup that save file because the following file already exists in the directory next to this program:\n{destination}"
         )
     }
 
-    copy(existing_save_file_path, &destination_path).context(format!(
-        "Failed to copy:\n{}\n-->\n{}",
-        existing_save_file_path.to_string().green(),
-        destination_path.to_string().green(),
-    ))?;
+    copy(&save_file.path, &destination_path)
+        .with_context(|| format!("Failed to copy:\n{source}\n-->\n{destination}"))?;
 
-    println!(
-        "Successfully copied:\n{}\n-->\n{}",
-        existing_save_file_path.to_string().green(),
-        destination_path.to_string().green(),
-    );
+    println!("Successfully copied:\n{source}\n-->\n{destination}");
 
     Ok(())
 }
@@ -68,18 +60,17 @@ fn get_backup_file_name(
 /// not want to continue. If a requested backup fails, an error is returned so that the save file is
 /// left alone.
 pub fn confirm_and_offer_backup(
-    save_file: &(Utf8PathBuf, bool),
-    save_file_slot: usize,
+    save_file: &SaveFile,
     isaac_version: IsaacVersion,
     verb: &str,
 ) -> Result<bool> {
-    if !confirm_destroy_save_file(&save_file.0, save_file_slot, verb)? {
+    if !confirm_destroy_save_file(save_file, verb)? {
         println!("Cancelled. Your save file was not changed.");
         return Ok(false);
     }
 
     if confirm_backup_first()? {
-        backup(save_file, save_file_slot, isaac_version)?;
+        backup(save_file, isaac_version)?;
         println!();
     }
 

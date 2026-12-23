@@ -25,16 +25,16 @@ pub fn get_steam_save_data_path() -> Result<Utf8PathBuf> {
 }
 
 pub fn get_documents_save_data_path(isaac_version: IsaacVersion) -> Result<Utf8PathBuf> {
-    let version_directory_name = get_version_directory_name(isaac_version);
+    let version_directory_name = isaac_version.info().directory_name;
 
-    if let Some(path) = find_documents_save_data_path(&version_directory_name) {
+    if let Some(path) = find_documents_save_data_path(version_directory_name) {
         return Ok(path);
     }
 
     // We could not automatically find the directory, so ask the user for it. (On Windows, this can
     // happen if the user has renamed their Windows user. On Linux, this can happen if the game is
     // being run through a custom Wine prefix.)
-    let default_log_txt_path = get_default_log_txt_path(&version_directory_name);
+    let default_log_txt_path = get_default_log_txt_path(version_directory_name);
     println!(
         "{} Failed to find your documents save data directory at:\n{}\n\nDo you have the selected version of the game installed? If you do, try opening the game, closing the game, and then retrying (so that the \"{}\" file is created).\n",
         "Warning:".yellow(),
@@ -50,48 +50,48 @@ fn find_documents_save_data_path(version_directory_name: &str) -> Option<Utf8Pat
     let username = get_username();
 
     // If the user has a custom "Documents" directory, Isaac ignores this and instead puts its files
-    // in the standard location. Test to see if the "log.txt" file exists at the "standard"
-    // location. (e.g. "C:\Users\Alice\Documents\My Games\Binding of Isaac Repentance\log.txt")
-    if let Some(path) =
-        get_documents_save_data_path_standard(&username, version_directory_name, 'C')
-    {
-        return Some(path);
-    }
+    // in the standard location. (e.g.
+    // "C:\Users\Alice\Documents\My Games\Binding of Isaac Repentance\log.txt")
+    find_save_data_path_on_drives(&username, "Documents", version_directory_name)
+        // The standard documents location does not seem to exist, so the user might have a
+        // "Documents" directory that is in a custom location. The "dirs_next" library queries the
+        // Windows API to determine this.
+        .or_else(|| {
+            let documents_path = Utf8PathBuf::from_path_buf(dirs_next::document_dir()?).ok()?;
+            get_save_data_path_if_exists(&documents_path, version_directory_name)
+        })
+        // As a last resort, try looking in the "OneDrive" directory. (e.g.
+        // "C:\Users\Alice\OneDrive\Documents\My Games\Binding of Isaac Repentance\log.txt")
+        .or_else(|| {
+            find_save_data_path_on_drives(&username, "OneDrive\\Documents", version_directory_name)
+        })
+}
 
-    // It might be on another drive, so try search through every drive letter.
-    for drive_letter in 'A'..='Z' {
-        if let Some(path) =
-            get_documents_save_data_path_standard(&username, version_directory_name, drive_letter)
-        {
-            return Some(path);
-        }
-    }
+/// Looks inside of the user's home directory on the C drive first, and then on every other drive.
+#[cfg(windows)]
+fn find_save_data_path_on_drives(
+    username: &str,
+    documents_directory: &str,
+    version_directory_name: &str,
+) -> Option<Utf8PathBuf> {
+    std::iter::once('C')
+        .chain('A'..='Z')
+        .find_map(|drive_letter| {
+            let documents_path = Utf8PathBuf::from(format!("{drive_letter}:\\"))
+                .join("Users")
+                .join(username)
+                .join(documents_directory);
+            get_save_data_path_if_exists(&documents_path, version_directory_name)
+        })
+}
 
-    // The standard documents location does not seem to exist, so the user might have a "Documents"
-    // directory that is in a custom location. The "dirs_next" library queries the Windows API to
-    // determine this.
-    if let Some(path) = get_documents_save_data_path_custom(version_directory_name) {
-        return Some(path);
-    }
-
-    // As a last resort, try looking in the "OneDrive" directory. (e.g.
-    // "C:\Users\Alice\OneDrive\Documents\My Games\Binding of Isaac Repentance\log.txt")
-    if let Some(path) =
-        get_documents_save_data_path_one_drive(&username, version_directory_name, 'C')
-    {
-        return Some(path);
-    }
-
-    // It might be on another drive, so try search through every drive letter.
-    for drive_letter in 'A'..='Z' {
-        if let Some(path) =
-            get_documents_save_data_path_one_drive(&username, version_directory_name, drive_letter)
-        {
-            return Some(path);
-        }
-    }
-
-    None
+#[cfg(windows)]
+fn get_save_data_path_if_exists(
+    documents_path: &Utf8Path,
+    version_directory_name: &str,
+) -> Option<Utf8PathBuf> {
+    let path = documents_path.join("My Games").join(version_directory_name);
+    path.join(LOG_TXT).exists().then_some(path)
 }
 
 #[cfg(windows)]
@@ -250,82 +250,6 @@ fn expand_tilde(path: &str) -> Utf8PathBuf {
     Utf8PathBuf::from(path)
 }
 
-#[cfg(windows)]
-fn get_documents_save_data_path_standard(
-    username: &str,
-    version_directory_name: &str,
-    drive_letter: char,
-) -> Option<Utf8PathBuf> {
-    let drive_path = format!("{}:\\", drive_letter);
-    let standard_path = Utf8PathBuf::from(drive_path)
-        .join("Users")
-        .join(username)
-        .join("Documents")
-        .join("My Games")
-        .join(version_directory_name);
-    let standard_log_path = standard_path.join(LOG_TXT);
-    if standard_log_path.exists() {
-        return Some(standard_path);
-    }
-
-    None
-}
-
-#[cfg(windows)]
-fn get_documents_save_data_path_one_drive(
-    username: &str,
-    version_directory_name: &str,
-    drive_letter: char,
-) -> Option<Utf8PathBuf> {
-    let drive_path = format!("{}:\\", drive_letter);
-    let standard_path = Utf8PathBuf::from(drive_path)
-        .join("Users")
-        .join(username)
-        .join("OneDrive")
-        .join("Documents")
-        .join("My Games")
-        .join(version_directory_name);
-    let standard_log_path = standard_path.join(LOG_TXT);
-    if standard_log_path.exists() {
-        return Some(standard_path);
-    }
-
-    None
-}
-
-#[cfg(windows)]
-fn get_documents_save_data_path_custom(version_directory_name: &str) -> Option<Utf8PathBuf> {
-    let documents_path = dirs_next::document_dir()?;
-    let documents_path_utf8_result = Utf8PathBuf::from_path_buf(documents_path);
-    let documents_path_utf8 = match documents_path_utf8_result {
-        Ok(path_buf) => path_buf,
-        Err(_path_buf) => return None,
-    };
-    let custom_path = documents_path_utf8
-        .join("My Games")
-        .join(version_directory_name);
-    let custom_log_path = custom_path.join(LOG_TXT);
-    if custom_log_path.exists() {
-        return Some(custom_path);
-    }
-
-    None
-}
-
-fn get_version_directory_name(isaac_version: IsaacVersion) -> String {
-    let directory_name = match isaac_version {
-        IsaacVersion::Rebirth => "Binding of Isaac Rebirth",
-        IsaacVersion::Afterbirth => "Binding of Isaac Afterbirth",
-        IsaacVersion::AfterbirthPlus | IsaacVersion::AfterbirthPlusBP5 => {
-            "Binding of Isaac Afterbirth+"
-        }
-        IsaacVersion::Repentance => "Binding of Isaac Repentance",
-        IsaacVersion::RepentancePlus => "Binding of Isaac Repentance+",
-    };
-
-    String::from(directory_name)
-}
-
 pub fn get_steam_cloud_enabled(documents_save_data_path: &Utf8Path) -> Result<bool> {
     let options_ini = get_options_ini(documents_save_data_path)?;
 
@@ -373,7 +297,7 @@ fn get_options_ini_path(documents_save_data_path: &Utf8Path) -> Result<Utf8PathB
 
     if !options_ini_path.exists() {
         bail!(
-            "Failed to find your \"{}\" file at \":\n{}",
+            "Failed to find your \"{}\" file at:\n{}",
             OPTIONS_INI,
             options_ini_path.to_string().green(),
         );
@@ -382,17 +306,15 @@ fn get_options_ini_path(documents_save_data_path: &Utf8Path) -> Result<Utf8PathB
     Ok(options_ini_path)
 }
 
-pub fn toggle_steam_cloud_enabled(
-    documents_save_data_path: &Utf8Path,
-    previously_enabled: bool,
-) -> Result<()> {
+pub fn set_steam_cloud_enabled(documents_save_data_path: &Utf8Path, enabled: bool) -> Result<()> {
     let mut options_ini = get_options_ini(documents_save_data_path)?;
-    let mut options_section = options_ini.with_section(Some(OPTIONS_SECTION_NAME));
-    let toggled_setting = match previously_enabled {
-        true => "0",
-        false => "1",
+    let new_setting = match enabled {
+        true => "1",
+        false => "0",
     };
-    options_section.set(STEAM_CLOUD_NAME, toggled_setting);
+    options_ini
+        .with_section(Some(OPTIONS_SECTION_NAME))
+        .set(STEAM_CLOUD_NAME, new_setting);
 
     let options_ini_path = get_options_ini_path(documents_save_data_path)?;
     options_ini.write_to_file(&options_ini_path)?;
@@ -400,9 +322,44 @@ pub fn toggle_steam_cloud_enabled(
     println!(
         "Successfully set the \"{}\" value to \"{}\" in the following file:\n{}",
         STEAM_CLOUD_NAME,
-        toggled_setting,
+        new_setting,
         options_ini_path.to_string().green(),
     );
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{create_dir_all, remove_dir_all, write};
+
+    #[test]
+    fn steam_cloud_can_be_turned_off_and_on() {
+        let dir = Utf8PathBuf::from_path_buf(std::env::temp_dir())
+            .unwrap()
+            .join(format!("isaac-save-installer-test-{}", std::process::id()));
+        create_dir_all(&dir).unwrap();
+        let options_ini_path = dir.join(OPTIONS_INI);
+        write(
+            &options_ini_path,
+            "[Options]\r\nLanguage=0\r\nSteamCloud=1\r\nMusicVolume=0.5000\r\n",
+        )
+        .unwrap();
+
+        assert!(get_steam_cloud_enabled(&dir).unwrap());
+        for enabled in [false, false, true] {
+            set_steam_cloud_enabled(&dir, enabled).unwrap();
+            assert_eq!(get_steam_cloud_enabled(&dir).unwrap(), enabled);
+        }
+
+        // The other settings must be preserved.
+        let options_ini = get_options_ini(&dir).unwrap();
+        let section = options_ini.section(Some(OPTIONS_SECTION_NAME)).unwrap();
+        assert_eq!(section.len(), 3);
+        assert_eq!(section.get("Language"), Some("0"));
+        assert_eq!(section.get("MusicVolume"), Some("0.5000"));
+
+        remove_dir_all(&dir).unwrap();
+    }
 }

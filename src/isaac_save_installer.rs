@@ -2,18 +2,19 @@ use crate::{
     backup::backup,
     change_steam_cloud::change_steam_cloud,
     delete::delete,
-    enums::{Activity, IsaacVersion},
+    enums::Activity,
     get_input::{
         check_pirate, prompt_do_something_else, prompt_for_activity, prompt_for_isaac_version,
-        prompt_for_save_file_slot, prompt_turn_steam_cloud_off, Nav,
+        prompt_for_save_file, prompt_turn_steam_cloud_off, Nav,
     },
     install::install,
+    print_error,
     save_data_path::{
         get_documents_save_data_path, get_steam_cloud_enabled, get_steam_save_data_path,
     },
+    save_files::{get_save_files, print_save_files},
 };
 use anyhow::{bail, Context, Result};
-use camino::{Utf8Path, Utf8PathBuf};
 use colored::*;
 use sysinfo::System;
 
@@ -34,7 +35,7 @@ pub fn isaac_save_installer() -> Result<()> {
     'game: loop {
         print_section("Game selection");
         let isaac_version = match prompt_for_isaac_version()? {
-            Nav::Select(isaac_version) => isaac_version,
+            Nav::Select(&isaac_version) => isaac_version,
             Nav::Back => continue 'game,
             Nav::Quit => return Ok(()),
         };
@@ -47,7 +48,7 @@ pub fn isaac_save_installer() -> Result<()> {
         // TODO: Verify "log.txt" location.
 
         'activity: loop {
-            print_section(isaac_version.full_name());
+            print_section(isaac_version.info().full_name);
 
             // Only look for Steam if it is needed, since that can fail (e.g. if the user is not logged
             // in to Steam).
@@ -58,12 +59,11 @@ pub fn isaac_save_installer() -> Result<()> {
 
             // Check the save files again every time, since the previous action may have changed
             // them.
-            let existing_save_files =
-                get_existing_save_files(isaac_version, &save_data_path, steam_cloud_enabled);
-            print_save_files(&existing_save_files)?;
+            let save_files = get_save_files(isaac_version, &save_data_path, steam_cloud_enabled);
+            print_save_files(&save_files);
 
             let activity = match prompt_for_activity()? {
-                Nav::Select(activity) => activity,
+                Nav::Select(&activity) => activity,
                 Nav::Back => continue 'game,
                 Nav::Quit => return Ok(()),
             };
@@ -82,21 +82,15 @@ pub fn isaac_save_installer() -> Result<()> {
                     Ok(())
                 }
                 Activity::Install | Activity::Backup | Activity::Delete => {
-                    let save_file_slot = match prompt_for_save_file_slot(activity)? {
-                        Nav::Select(save_file_slot) => save_file_slot,
+                    let save_file = match prompt_for_save_file(activity, &save_files)? {
+                        Nav::Select(save_file) => save_file,
                         Nav::Back => continue 'activity,
                         Nav::Quit => return Ok(()),
                     };
-                    let save_file_index = save_file_slot - 1;
-                    let save_file = existing_save_files.get(save_file_index).context(format!(
-                        "Failed to get the save file at index: {}",
-                        save_file_index
-                    ))?;
-
                     match activity {
-                        Activity::Install => install(save_file, save_file_slot, isaac_version),
-                        Activity::Backup => backup(save_file, save_file_slot, isaac_version),
-                        Activity::Delete => delete(save_file, save_file_slot, isaac_version),
+                        Activity::Install => install(save_file, isaac_version),
+                        Activity::Backup => backup(save_file, isaac_version),
+                        Activity::Delete => delete(save_file, isaac_version),
                         Activity::ChangeSteamCloud | Activity::ManuallyInstall => unreachable!(),
                     }
                 }
@@ -104,9 +98,7 @@ pub fn isaac_save_installer() -> Result<()> {
 
             // A failed action is not fatal: show the error and let the user try something else.
             if let Err(err) = result {
-                println!("{} {:#}", "Error:".red(), err);
-                println!();
-                crate::print_permissions_hint();
+                print_error(&err);
             }
             println!();
 
@@ -170,56 +162,5 @@ fn check_if_root() -> Result<()> {
 
 #[cfg(windows)]
 fn check_if_root() -> Result<()> {
-    Ok(())
-}
-
-fn get_existing_save_files(
-    isaac_version: IsaacVersion,
-    save_data_path: &Utf8Path,
-    steam_cloud_enabled: bool,
-) -> Vec<(Utf8PathBuf, bool)> {
-    const NUM_SAVE_FILES: u32 = 3;
-
-    let prefix = get_file_name_prefix(isaac_version, steam_cloud_enabled);
-
-    let mut save_file_paths: Vec<(Utf8PathBuf, bool)> = Vec::new();
-    for i in 0..NUM_SAVE_FILES {
-        let file_name = format!("{}persistentgamedata{}.dat", prefix, i + 1);
-        let save_file_path = save_data_path.join(file_name);
-        let exists = save_file_path.exists();
-        let tuple = (save_file_path, exists);
-        save_file_paths.push(tuple);
-    }
-
-    save_file_paths
-}
-
-fn get_file_name_prefix(isaac_version: IsaacVersion, steam_cloud_enabled: bool) -> String {
-    if !steam_cloud_enabled {
-        return String::from("");
-    }
-
-    let prefix = match isaac_version {
-        IsaacVersion::Rebirth => "",
-        IsaacVersion::Afterbirth => "ab_",
-        IsaacVersion::AfterbirthPlus | IsaacVersion::AfterbirthPlusBP5 => "abp_",
-        IsaacVersion::Repentance => "rep_",
-        IsaacVersion::RepentancePlus => "rep+",
-    };
-
-    String::from(prefix)
-}
-
-fn print_save_files(existing_save_files: &[(Utf8PathBuf, bool)]) -> Result<()> {
-    println!("Your current save files are as follows:");
-    for (i, (save_file_path, exists)) in existing_save_files.iter().enumerate() {
-        let value = match exists {
-            true => save_file_path.to_string().green(),
-            false => "[empty]".cyan(),
-        };
-        println!("{}) {}", i + 1, value);
-    }
-    println!();
-
     Ok(())
 }
