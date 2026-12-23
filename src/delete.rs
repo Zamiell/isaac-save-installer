@@ -3,12 +3,14 @@ use camino::Utf8PathBuf;
 use colored::*;
 use std::fs::remove_file;
 
-use crate::utils::get_dir_of_running_exe;
+use crate::{backup::confirm_and_offer_backup, enums::IsaacVersion};
 
 pub fn delete(
-    (existing_save_file_path, exists): &(Utf8PathBuf, bool),
+    save_file: &(Utf8PathBuf, bool),
     save_file_slot: usize,
+    isaac_version: IsaacVersion,
 ) -> Result<()> {
+    let (existing_save_file_path, exists) = save_file;
     if !exists {
         bail!(
             "You cannot delete a save file for slot {} since the corresponding file does not exist.",
@@ -16,11 +18,9 @@ pub fn delete(
         );
     }
 
-    let _dir_path = get_dir_of_running_exe()?;
-    let _file_name = existing_save_file_path.file_name().context(format!(
-        "Failed to get the file name from the path of:\n{}",
-        existing_save_file_path.to_string().green(),
-    ))?;
+    if !confirm_and_offer_backup(save_file, save_file_slot, isaac_version, "delete")? {
+        return Ok(());
+    }
 
     remove_file(existing_save_file_path).context(format!(
         "Failed to delete:\n{}",

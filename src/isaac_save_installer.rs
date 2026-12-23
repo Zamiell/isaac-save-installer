@@ -39,7 +39,6 @@ pub fn isaac_save_installer() -> Result<()> {
             Nav::Quit => return Ok(()),
         };
 
-        let steam_save_data_path = get_steam_save_data_path()?;
         let documents_save_data_path = get_documents_save_data_path(isaac_version)?;
         let steam_cloud_enabled_initial = get_steam_cloud_enabled(&documents_save_data_path)?;
         let mut steam_cloud_enabled =
@@ -50,15 +49,17 @@ pub fn isaac_save_installer() -> Result<()> {
         'activity: loop {
             print_section(isaac_version.full_name());
 
-            let save_data_path: &Utf8Path = match steam_cloud_enabled {
-                true => &steam_save_data_path,
-                false => &documents_save_data_path,
+            // Only look for Steam if it is needed, since that can fail (e.g. if the user is not logged
+            // in to Steam).
+            let save_data_path = match steam_cloud_enabled {
+                true => get_steam_save_data_path()?,
+                false => documents_save_data_path.clone(),
             };
 
             // Check the save files again every time, since the previous action may have changed
             // them.
             let existing_save_files =
-                get_existing_save_files(isaac_version, save_data_path, steam_cloud_enabled);
+                get_existing_save_files(isaac_version, &save_data_path, steam_cloud_enabled);
             print_save_files(&existing_save_files)?;
 
             let activity = match prompt_for_activity()? {
@@ -93,9 +94,9 @@ pub fn isaac_save_installer() -> Result<()> {
                     ))?;
 
                     match activity {
-                        Activity::Install => install(save_file, isaac_version),
-                        Activity::Backup => backup(save_file, save_file_slot),
-                        Activity::Delete => delete(save_file, save_file_slot),
+                        Activity::Install => install(save_file, save_file_slot, isaac_version),
+                        Activity::Backup => backup(save_file, save_file_slot, isaac_version),
+                        Activity::Delete => delete(save_file, save_file_slot, isaac_version),
                         Activity::ChangeSteamCloud | Activity::ManuallyInstall => unreachable!(),
                     }
                 }
@@ -103,7 +104,7 @@ pub fn isaac_save_installer() -> Result<()> {
 
             // A failed action is not fatal: show the error and let the user try something else.
             if let Err(err) = result {
-                println!("{} {}", "Error:".red(), err);
+                println!("{} {:#}", "Error:".red(), err);
                 println!();
                 crate::print_permissions_hint();
             }

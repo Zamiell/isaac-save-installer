@@ -176,6 +176,30 @@ pub fn confirm_toggle_steam_cloud(steam_cloud_enabled: bool) -> Result<bool> {
     get_user_input_y_n()
 }
 
+pub fn confirm_destroy_save_file(
+    save_file_path: &Utf8Path,
+    save_file_slot: usize,
+    verb: &str,
+) -> Result<bool> {
+    println!(
+        "{} This will permanently {} your existing save file in slot {}:\n{}\nAre you sure?",
+        "Warning:".yellow(),
+        verb,
+        save_file_slot,
+        save_file_path.to_string().green(),
+    );
+    println!("{}", INPUT_BOOL_EXPLANATION_MSG);
+
+    get_user_input_y_n()
+}
+
+pub fn confirm_backup_first() -> Result<bool> {
+    println!("Do you want to back up the existing save file first? (This is recommended.)");
+    println!("{}", INPUT_BOOL_EXPLANATION_MSG);
+
+    get_user_input_y_n()
+}
+
 pub fn prompt_for_activity() -> Result<Nav<Activity>> {
     prompt_menu(
         || {
@@ -196,6 +220,7 @@ pub fn prompt_for_save_file_slot(activity: Activity) -> Result<Nav<usize>> {
     let verb = match activity {
         Activity::Backup => "backup",
         Activity::Install => "install the fully-unlocked save file to",
+        Activity::Delete => "delete",
         _ => "touch",
     };
 

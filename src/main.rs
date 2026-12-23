@@ -31,7 +31,8 @@ fn main() {
 }
 
 pub fn error(msg: &Error) -> ! {
-    println!("{} {}", "Error:".red(), msg);
+    // The alternate format includes the underlying causes (e.g. "Permission denied").
+    println!("{} {:#}", "Error:".red(), msg);
     println!();
     print_permissions_hint();
     println!();
