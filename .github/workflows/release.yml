@@ -71,7 +71,15 @@ jobs:
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
+          components: clippy,rustfmt
           target: ${{ matrix.target }}
+
+      # Commits are pushed directly to "main", so the CI workflow has not necessarily passed yet.
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check lint
+        run: cargo clippy --all-targets --locked --target ${{ matrix.target }} -- -D warnings
 
       - name: Run tests
         run: cargo test --locked --target ${{ matrix.target }}
@@ -99,6 +107,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The full history is needed to generate the release notes.
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
       - name: Download the executables
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -111,9 +125,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
+          # The notes that GitHub generates only include pull requests, so list the commits instead.
+          previous="$(git describe --tags --abbrev=0)"
+          {
+            echo "## What's Changed"
+            echo
+            git log --no-merges --format='- %s (%h)' "$previous..HEAD"
+            echo
+            echo "**Full Changelog**: https://github.com/$GH_REPO/compare/$previous...$VERSION"
+          } > notes.md
+
           gh release create "$VERSION" \
             dist/isaac-save-installer.exe \
             dist/isaac-save-installer-linux \
             --target "$GITHUB_SHA" \
             --title "$VERSION" \
-            --generate-notes
+            --notes-file notes.md
