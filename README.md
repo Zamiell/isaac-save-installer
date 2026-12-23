@@ -1,6 +1,6 @@
 # isaac-save-installer
 
-This is a program that automatically installs a fully-unlocked save file for *[The Binding of Isaac: Rebirth](https://store.steampowered.com/app/250900/The_Binding_of_Isaac_Rebirth/)* and it's DLCs.
+This is a program that automatically installs a fully-unlocked save file for *[The Binding of Isaac: Rebirth](https://store.steampowered.com/app/250900/The_Binding_of_Isaac_Rebirth/)* and its DLCs.
 
 It works on both **Windows** and **Linux**.
 

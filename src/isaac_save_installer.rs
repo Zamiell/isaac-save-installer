@@ -45,8 +45,6 @@ pub fn isaac_save_installer() -> Result<()> {
         let mut steam_cloud_enabled =
             prompt_turn_steam_cloud_off(&documents_save_data_path, steam_cloud_enabled_initial)?;
 
-        // TODO: Verify "log.txt" location.
-
         'activity: loop {
             print_section(isaac_version.info().full_name);
 
